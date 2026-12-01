@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add `wheelZoom` constructor option (default `true`). Passing `wheelZoom: false`
+  omits the non-passive canvas `wheel` listener so scrolling over a zoomed
+  treemap scrolls the page instead of zooming out or retracing zoom history.
+
 ## 0.4.0 - 2026-11-13
 
 - Add `parts` to an item: a list of `{ weight, color }` that splits its block

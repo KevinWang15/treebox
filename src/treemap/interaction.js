@@ -537,6 +537,9 @@ function normalizedWheelDelta(e) {
 }
 
 export function onMouseWheelEventListener(e) {
+  if (this.wheelZoom === false) {
+    return;
+  }
   if (e.ctrlKey || e.metaKey) {
     return;
   }

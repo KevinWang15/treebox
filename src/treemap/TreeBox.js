@@ -35,6 +35,7 @@ function normalizePixelRatio(pixelRatio) {
 export default class TreeBox {
   // members
   pixelRatio = 1;
+  wheelZoom = true;
 
   domElement;
   canvasElement;
@@ -126,7 +127,14 @@ export default class TreeBox {
 
   wheelListenerOptions = { passive: false };
 
-  constructor({ data, domElement, eventHandler, pixelRatio = 1, style }) {
+  constructor({
+    data,
+    domElement,
+    eventHandler,
+    pixelRatio = 1,
+    style,
+    wheelZoom = true,
+  }) {
     if (!domElement || typeof domElement.appendChild !== "function") {
       throw new TypeError("TreeBox requires a valid domElement");
     }
@@ -136,10 +144,14 @@ export default class TreeBox {
     if (eventHandler != null && typeof eventHandler !== "function") {
       throw new TypeError("TreeBox eventHandler must be a function");
     }
+    if (typeof wheelZoom !== "boolean") {
+      throw new TypeError("TreeBox wheelZoom must be a boolean");
+    }
     validateHierarchy(data);
 
     this.style = resolveStyle(DEFAULT_STYLE, style);
     this.pixelRatio = normalizePixelRatio(pixelRatio);
+    this.wheelZoom = wheelZoom;
     this.eventHandler = eventHandler;
     this.domElement = domElement;
     try {
@@ -364,11 +376,13 @@ export default class TreeBox {
       "pointercancel",
       this.onPointerCancelEventListener,
     );
-    this.canvasElement.addEventListener(
-      "wheel",
-      this.onMouseWheelEventListener,
-      this.wheelListenerOptions,
-    );
+    if (this.wheelZoom) {
+      this.canvasElement.addEventListener(
+        "wheel",
+        this.onMouseWheelEventListener,
+        this.wheelListenerOptions,
+      );
+    }
     this.canvasElement.addEventListener("click", this.onClickEventListener);
     this.canvasElement.addEventListener("keydown", this.onKeyDownEventListener);
   }
@@ -401,11 +415,13 @@ export default class TreeBox {
       "pointercancel",
       this.onPointerCancelEventListener,
     );
-    this.canvasElement.removeEventListener(
-      "wheel",
-      this.onMouseWheelEventListener,
-      this.wheelListenerOptions,
-    );
+    if (this.wheelZoom) {
+      this.canvasElement.removeEventListener(
+        "wheel",
+        this.onMouseWheelEventListener,
+        this.wheelListenerOptions,
+      );
+    }
     this.canvasElement.removeEventListener("click", this.onClickEventListener);
     this.canvasElement.removeEventListener(
       "keydown",

@@ -136,6 +136,27 @@ test("consumes a wheel gesture when it can navigate zoom history", () => {
   expect(context.zoomOutThrottled).toHaveBeenCalledTimes(1);
 });
 
+test("leaves wheel gestures to the page when wheelZoom is disabled", () => {
+  const context = {
+    wheelZoom: false,
+    isMouseDown: true,
+    viewportHistory: [{}],
+    viewportHistoryUndoStack: [{}],
+    zoomOutThrottled: jest.fn(),
+    undoZoomOutThrottled: jest.fn(),
+  };
+  const downEvent = createWheelEvent(120);
+  const upEvent = createWheelEvent(-120);
+
+  onMouseWheelEventListener.call(context, downEvent);
+  onMouseWheelEventListener.call(context, upEvent);
+
+  expect(downEvent.preventDefault).not.toHaveBeenCalled();
+  expect(upEvent.preventDefault).not.toHaveBeenCalled();
+  expect(context.zoomOutThrottled).not.toHaveBeenCalled();
+  expect(context.undoZoomOutThrottled).not.toHaveBeenCalled();
+});
+
 test("accumulates high-resolution wheel deltas without scrolling the page", () => {
   const context = {
     viewportHistory: [{}],

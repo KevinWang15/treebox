@@ -619,4 +619,53 @@ describe("zoomTo", () => {
     expect(treebox.activeNode).toBe(groupB);
     treebox.destroy();
   });
+
+  test("wheelZoom: false omits the canvas wheel listener and keeps wheel events unconsumed", async () => {
+    const { data, groupA } = tree();
+    const events = [];
+    const addSpy = jest.spyOn(HTMLCanvasElement.prototype, "addEventListener");
+
+    try {
+      const treebox = new TreeBox({
+        data,
+        domElement: host,
+        wheelZoom: false,
+        eventHandler: (type, payload) =>
+          type === "zoom" && events.push(payload.direction),
+      });
+
+      expect(
+        addSpy.mock.calls.some(([eventName]) => eventName === "wheel"),
+      ).toBe(false);
+
+      await treebox.zoomTo(groupA, { animate: false });
+      expect(treebox.activeNode).toBe(groupA);
+      events.length = 0;
+
+      const wheelDown = new WheelEvent("wheel", {
+        deltaY: 120,
+        bubbles: true,
+        cancelable: true,
+      });
+      expect(treebox.canvasElement.dispatchEvent(wheelDown)).toBe(true);
+      expect(wheelDown.defaultPrevented).toBe(false);
+      expect(treebox.activeNode).toBe(groupA);
+      expect(events).toEqual([]);
+
+      treebox.destroy();
+    } finally {
+      addSpy.mockRestore();
+    }
+  });
+
+  test("rejects non-boolean wheelZoom options", () => {
+    const { data } = tree();
+
+    for (const invalid of ["false", 0, null, {}]) {
+      expect(
+        () => new TreeBox({ data, domElement: host, wheelZoom: invalid }),
+      ).toThrow(new TypeError("TreeBox wheelZoom must be a boolean"));
+    }
+    expect(host.querySelector("canvas")).toBeNull();
+  });
 });

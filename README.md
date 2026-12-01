@@ -96,6 +96,7 @@ const treebox = new TreeBox({
   data: genData(),
   domElement,
   eventHandler: (type, payload) => console.log(type, payload),
+  // Optional: set `wheelZoom: false` to leave wheel/trackpad scrolling to the page.
 });
 
 // Hover events receive the active item, then null when hover/focus leaves.
