@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-01
+
 - Add `wheelZoom` constructor option (default `true`). Passing `wheelZoom: false`
   omits the non-passive canvas `wheel` listener so scrolling over a zoomed
   treemap scrolls the page instead of zooming out or retracing zoom history.
