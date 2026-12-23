@@ -157,6 +157,19 @@ function isOutsideCanvas(bounds, canvasElement) {
   );
 }
 
+// Descendants to preview beneath a parent's veil: single-child wrappers occupy
+// the parent's exact rectangle, so painting them underneath stacks their label
+// directly behind the parent's and doubles the veil. Step through them to the
+// first layer that actually subdivides the block, or null when the chain ends
+// at a single leaf.
+function peekChildren(item) {
+  let children = item.children;
+  while (Array.isArray(children) && children.length === 1) {
+    children = children[0].children;
+  }
+  return Array.isArray(children) && children.length > 1 ? children : null;
+}
+
 /**
  * low-level api to actually draw to the canvas.
  * will be called multiple times during a transition
@@ -178,6 +191,18 @@ export function paintLayer(
     });
 
     if (isOutsideCanvas(bounds, this.canvasElement)) {
+      continue;
+    }
+
+    const hasChildren =
+      Array.isArray(item.children) && item.children.length > 0;
+    if (this.activeNode === item && hasChildren) {
+      this.paintLayer(item.children, {
+        hovering,
+        transitionProgress,
+        depth: depth + 1,
+        revealing: false,
+      });
       continue;
     }
 
@@ -214,10 +239,11 @@ export function paintLayer(
     );
     const fontSize = fontSizeCss * this.pixelRatio;
     const textArgs = { ctx: this.canvas2dContext, hovering, item, bounds };
-    // Parts are painted on the level in front: the blocks of the current view,
-    // and the children a transition is revealing, which fade in as the veil
-    // above them, painted with its own parts, fades out.
-    const parts = depth === 0 || revealing ? partsOf(item) : null;
+    // Parts are painted on the level in front: the blocks of the current view
+    // (including a leaf activeNode repainted at depth -1), and the children a
+    // transition is revealing, which fade in as the veil above them, painted
+    // with its own parts, fades out.
+    const parts = depth <= 0 || revealing ? partsOf(item) : null;
     const fill = parts
       ? { parts: resolveParts(parts, itemColor, textArgs) }
       : { color: itemColor };
@@ -255,16 +281,25 @@ export function paintLayer(
       }
     };
 
-    if (item.children) {
-      this.paintLayer(item.children, {
-        hovering,
-        transitionProgress,
-        depth: depth + 1,
-        revealing: Boolean(this.transitionReveals?.has(item)),
-      });
+    if (hasChildren) {
       // A parent is painted over its children like a veil. The veils of the
       // items a transition zooms into fade out to reveal what's inside them.
       if (this.transitionReveals?.has(item)) {
+        let revealed = item.children;
+        while (
+          revealed.length === 1 &&
+          this.transitionReveals.has(revealed[0]) &&
+          Array.isArray(revealed[0].children) &&
+          revealed[0].children.length > 0
+        ) {
+          revealed = revealed[0].children;
+        }
+        this.paintLayer(revealed, {
+          hovering,
+          transitionProgress,
+          depth: depth + 1,
+          revealing: true,
+        });
         this.canvas2dContext.save();
         this.canvas2dContext.globalAlpha = 1 - transitionProgress;
         this.canvasUtils.fillRect(
@@ -285,9 +320,23 @@ export function paintLayer(
         }
         this.canvas2dContext.restore();
       } else {
-        if (this.activeNode !== item) {
-          doPaintNode();
+        const peek = peekChildren(item);
+        if (peek) {
+          this.paintLayer(peek, {
+            hovering,
+            transitionProgress,
+            depth: depth + 1,
+            revealing: false,
+          });
+        } else {
+          this.canvasUtils.clearRect(
+            item.x0,
+            item.y0,
+            item.x1 - item.x0,
+            item.y1 - item.y0,
+          );
         }
+        doPaintNode();
       }
     } else {
       this.canvasUtils.clearRect(

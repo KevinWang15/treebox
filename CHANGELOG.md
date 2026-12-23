@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.5.1 - 2026-12-23
+
+- Avoid stacking same-bounds single-child labels and veils behind their parent
+  at rest, on hover, and during multi-level zoom transitions; peek directly
+  through single-child chains to the first subdividing layer instead.
+- Keep `parts` painted when `repaint()` redraws a leaf reached via `zoomTo()`.
+
 ## 0.5.0 - 2026-12-01
 
 - Add `wheelZoom` constructor option (default `true`). Passing `wheelZoom: false`

@@ -362,8 +362,9 @@ test("does not reset an unchanged canvas backing store during repaint", () => {
   expect(setHeight).not.toHaveBeenCalled();
 });
 
-function partsPainter({ transitionReveals = null } = {}) {
+function partsPainter({ transitionReveals = null, activeNode = {} } = {}) {
   const fillRect = jest.fn();
+  const fillText = jest.fn();
   // Like Canvas, keeps the previous fill style when given something that isn't a color.
   let fillStyle = "#000000";
   const canvas2dContext = { save: jest.fn(), restore: jest.fn() };
@@ -376,15 +377,15 @@ function partsPainter({ transitionReveals = null } = {}) {
     },
   });
   const context = {
-    activeNode: {},
+    activeNode,
     canvas2dContext,
-    canvasUtils: { clearRect: jest.fn(), fillRect, fillText: jest.fn() },
+    canvasUtils: { clearRect: jest.fn(), fillRect, fillText },
     pixelRatio: 1,
     transitionReveals,
     viewportUtils: { transform: (bounds) => bounds },
   };
   context.paintLayer = paintLayer.bind(context);
-  return { context, fillRect };
+  return { context, fillRect, fillText };
 }
 
 const box = (fields) => ({
@@ -398,10 +399,19 @@ const box = (fields) => ({
 
 test("paints a front block's parts, and its children in their colors", () => {
   const { context, fillRect } = partsPainter();
-  const child = box({
-    text: "child",
+  const first = box({
+    x0: 0,
+    x1: 50,
+    text: "first",
     color: "#00ff00",
     parts: [{ weight: 1, color: "#0000ff" }],
+  });
+  const second = box({
+    x0: 50,
+    x1: 100,
+    text: "second",
+    color: "#00aa00",
+    parts: [{ weight: 1, color: "#0000aa" }],
   });
   const parent = box({
     text: "parent",
@@ -411,19 +421,100 @@ test("paints a front block's parts, and its children in their colors", () => {
       { weight: 0, color: "#222222" },
       { weight: 3, color: () => "#333333" },
     ],
-    children: [child],
+    children: [first, second],
   });
 
   context.paintLayer([parent], { hovering: false, depth: 0 });
 
   expect(fillRect.mock.calls.map((call) => call[4])).toEqual([
     { color: "#00ff00" },
+    { color: "#00aa00" },
     {
       parts: [
         { weight: 1, color: "#111111" },
         { weight: 3, color: "#333333" },
       ],
     },
+  ]);
+});
+
+test("does not paint a same-bounds single leaf underneath its parent veil", () => {
+  const { context, fillRect, fillText } = partsPainter();
+  const child = box({ text: "DataCore", color: "#00ff00" });
+  const parent = box({
+    text: "Tech",
+    color: "#ff0000",
+    parts: [{ weight: 1, color: "#111111" }],
+    children: [child],
+  });
+
+  context.paintLayer([parent], { hovering: true, depth: 0 });
+
+  expect(context.canvasUtils.clearRect).toHaveBeenCalledWith(0, 0, 100, 60);
+  expect(fillRect.mock.calls.map((call) => call[4])).toEqual([
+    { parts: [{ weight: 1, color: "#111111" }] },
+  ]);
+  expect(fillText.mock.calls.map((call) => call[0])).toEqual(["Tech"]);
+});
+
+test("peeks past single-child wrappers to the first subdividing layer", () => {
+  const { context, fillRect, fillText } = partsPainter();
+  const a = box({ x0: 0, x1: 50, text: "Pipelines", color: "#00ff00" });
+  const b = box({ x0: 50, x1: 100, text: "Storage", color: "#00aa00" });
+  const wrapper = box({
+    text: "DataCore",
+    color: "#0000ff",
+    children: [a, b],
+  });
+  const parent = box({
+    text: "Tech",
+    color: "#ff0000",
+    children: [wrapper],
+  });
+
+  context.paintLayer([parent], { hovering: false, depth: 0 });
+
+  expect(fillRect.mock.calls.map((call) => call[4])).toEqual([
+    { color: "#00ff00" },
+    { color: "#00aa00" },
+    { color: "#ff0000" },
+  ]);
+  expect(fillText.mock.calls.map((call) => call[0])).toEqual([
+    "Pipelines",
+    "Storage",
+    "Tech",
+  ]);
+});
+
+test("paints a single child when its parent is active", () => {
+  const child = box({
+    text: "DataCore",
+    color: "#00ff00",
+    parts: [{ weight: 1, color: "#0000ff" }],
+  });
+  const parent = box({ text: "Tech", color: "#ff0000", children: [child] });
+  const { context, fillRect, fillText } = partsPainter({ activeNode: parent });
+
+  context.paintLayer([parent], { hovering: false, depth: -1 });
+
+  expect(fillRect.mock.calls.map((call) => call[4])).toEqual([
+    { parts: [{ weight: 1, color: "#0000ff" }] },
+  ]);
+  expect(fillText.mock.calls.map((call) => call[0])).toEqual(["DataCore"]);
+});
+
+test("paints a leaf activeNode with its parts at depth -1", () => {
+  const leaf = box({
+    text: "DataCore",
+    color: "#00ff00",
+    parts: [{ weight: 1, color: "#0000ff" }],
+  });
+  const { context, fillRect } = partsPainter({ activeNode: leaf });
+
+  context.paintLayer([leaf], { hovering: false, depth: -1 });
+
+  expect(fillRect.mock.calls.map((call) => call[4])).toEqual([
+    { parts: [{ weight: 1, color: "#0000ff" }] },
   ]);
 });
 
@@ -447,6 +538,53 @@ test("paints the parts of the children a transition reveals", () => {
   expect(fillRect.mock.calls[0][4]).toEqual({
     parts: [{ weight: 1, color: "#0000ff" }],
   });
+});
+
+test("skips intermediate single-child fading veils during multi-level zoom transitions", () => {
+  const a = box({
+    x0: 0,
+    x1: 50,
+    text: "a",
+    color: "#00ff00",
+    parts: [{ weight: 1, color: "#111111" }],
+  });
+  const b = box({
+    x0: 50,
+    x1: 100,
+    text: "b",
+    color: "#00aa00",
+    parts: [{ weight: 1, color: "#222222" }],
+  });
+  const wrapper = box({
+    text: "wrapper",
+    color: "#0000ff",
+    children: [a, b],
+  });
+  const parent = box({
+    text: "parent",
+    color: "#ff0000",
+    children: [wrapper],
+  });
+  const { context, fillRect, fillText } = partsPainter({
+    transitionReveals: new Set([parent, wrapper]),
+  });
+
+  context.paintLayer([parent], {
+    hovering: false,
+    depth: 0,
+    transitionProgress: 0.5,
+  });
+
+  expect(fillRect.mock.calls.map((call) => call[4])).toEqual([
+    { parts: [{ weight: 1, color: "#111111" }] },
+    { parts: [{ weight: 1, color: "#222222" }] },
+    { color: "#ff0000" },
+  ]);
+  expect(fillText.mock.calls.map((call) => call[0])).toEqual([
+    "a",
+    "b",
+    "parent",
+  ]);
 });
 
 test("paints a block in its color when its parts can't be painted", () => {
