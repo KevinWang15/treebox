@@ -39,6 +39,7 @@ test("defaults reproduce the original look", () => {
     textStroke: "rgba(9, 14, 25, 0.84)",
     textAlign: "center",
     hoverOpacity: 0.6,
+    previewSingleChild: true,
   });
   expect(Object.isFrozen(DEFAULT_STYLE)).toBe(true);
 });
@@ -68,6 +69,7 @@ test.each([
   [{ fontFamily: " " }, "fontFamily must be a non-empty string"],
   [{ textColor: 3 }, "textColor must be a non-empty string"],
   [{ fontWeight: 0 }, "fontWeight must be"],
+  [{ previewSingleChild: "no" }, "previewSingleChild must be a boolean"],
   [[], "style must be an object"],
 ])("rejects an invalid style %o", (overrides, message) => {
   expect(() => resolveStyle(DEFAULT_STYLE, overrides)).toThrow(message);

@@ -282,17 +282,20 @@ export function paintLayer(
     };
 
     if (hasChildren) {
+      const skipSingleChild = style.previewSingleChild === false;
       // A parent is painted over its children like a veil. The veils of the
       // items a transition zooms into fade out to reveal what's inside them.
       if (this.transitionReveals?.has(item)) {
         let revealed = item.children;
-        while (
-          revealed.length === 1 &&
-          this.transitionReveals.has(revealed[0]) &&
-          Array.isArray(revealed[0].children) &&
-          revealed[0].children.length > 0
-        ) {
-          revealed = revealed[0].children;
+        if (skipSingleChild) {
+          while (
+            revealed.length === 1 &&
+            this.transitionReveals.has(revealed[0]) &&
+            Array.isArray(revealed[0].children) &&
+            revealed[0].children.length > 0
+          ) {
+            revealed = revealed[0].children;
+          }
         }
         this.paintLayer(revealed, {
           hovering,
@@ -319,7 +322,7 @@ export function paintLayer(
           );
         }
         this.canvas2dContext.restore();
-      } else {
+      } else if (skipSingleChild) {
         const peek = peekChildren(item);
         if (peek) {
           this.paintLayer(peek, {
@@ -336,6 +339,14 @@ export function paintLayer(
             item.y1 - item.y0,
           );
         }
+        doPaintNode();
+      } else {
+        this.paintLayer(item.children, {
+          hovering,
+          transitionProgress,
+          depth: depth + 1,
+          revealing: false,
+        });
         doPaintNode();
       }
     } else {

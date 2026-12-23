@@ -362,7 +362,11 @@ test("does not reset an unchanged canvas backing store during repaint", () => {
   expect(setHeight).not.toHaveBeenCalled();
 });
 
-function partsPainter({ transitionReveals = null, activeNode = {} } = {}) {
+function partsPainter({
+  transitionReveals = null,
+  activeNode = {},
+  style,
+} = {}) {
   const fillRect = jest.fn();
   const fillText = jest.fn();
   // Like Canvas, keeps the previous fill style when given something that isn't a color.
@@ -381,6 +385,7 @@ function partsPainter({ transitionReveals = null, activeNode = {} } = {}) {
     canvas2dContext,
     canvasUtils: { clearRect: jest.fn(), fillRect, fillText },
     pixelRatio: 1,
+    ...(style ? { style } : {}),
     transitionReveals,
     viewportUtils: { transform: (bounds) => bounds },
   };
@@ -399,19 +404,10 @@ const box = (fields) => ({
 
 test("paints a front block's parts, and its children in their colors", () => {
   const { context, fillRect } = partsPainter();
-  const first = box({
-    x0: 0,
-    x1: 50,
-    text: "first",
+  const child = box({
+    text: "child",
     color: "#00ff00",
     parts: [{ weight: 1, color: "#0000ff" }],
-  });
-  const second = box({
-    x0: 50,
-    x1: 100,
-    text: "second",
-    color: "#00aa00",
-    parts: [{ weight: 1, color: "#0000aa" }],
   });
   const parent = box({
     text: "parent",
@@ -421,14 +417,13 @@ test("paints a front block's parts, and its children in their colors", () => {
       { weight: 0, color: "#222222" },
       { weight: 3, color: () => "#333333" },
     ],
-    children: [first, second],
+    children: [child],
   });
 
   context.paintLayer([parent], { hovering: false, depth: 0 });
 
   expect(fillRect.mock.calls.map((call) => call[4])).toEqual([
     { color: "#00ff00" },
-    { color: "#00aa00" },
     {
       parts: [
         { weight: 1, color: "#111111" },
@@ -438,8 +433,7 @@ test("paints a front block's parts, and its children in their colors", () => {
   ]);
 });
 
-test("does not paint a same-bounds single leaf underneath its parent veil", () => {
-  const { context, fillRect, fillText } = partsPainter();
+test("paints a single child beneath its parent veil by default, and skips it when previewSingleChild is false", () => {
   const child = box({ text: "DataCore", color: "#00ff00" });
   const parent = box({
     text: "Tech",
@@ -448,17 +442,37 @@ test("does not paint a same-bounds single leaf underneath its parent veil", () =
     children: [child],
   });
 
-  context.paintLayer([parent], { hovering: true, depth: 0 });
-
-  expect(context.canvasUtils.clearRect).toHaveBeenCalledWith(0, 0, 100, 60);
-  expect(fillRect.mock.calls.map((call) => call[4])).toEqual([
+  const defaultPainter = partsPainter();
+  defaultPainter.context.paintLayer([parent], { hovering: true, depth: 0 });
+  expect(defaultPainter.fillRect.mock.calls.map((call) => call[4])).toEqual([
+    { color: "#00ff00" },
     { parts: [{ weight: 1, color: "#111111" }] },
   ]);
-  expect(fillText.mock.calls.map((call) => call[0])).toEqual(["Tech"]);
+  expect(defaultPainter.fillText.mock.calls.map((call) => call[0])).toEqual([
+    "DataCore",
+    "Tech",
+  ]);
+
+  const skipPainter = partsPainter({ style: { previewSingleChild: false } });
+  skipPainter.context.paintLayer([parent], { hovering: true, depth: 0 });
+  expect(skipPainter.context.canvasUtils.clearRect).toHaveBeenCalledWith(
+    0,
+    0,
+    100,
+    60,
+  );
+  expect(skipPainter.fillRect.mock.calls.map((call) => call[4])).toEqual([
+    { parts: [{ weight: 1, color: "#111111" }] },
+  ]);
+  expect(skipPainter.fillText.mock.calls.map((call) => call[0])).toEqual([
+    "Tech",
+  ]);
 });
 
-test("peeks past single-child wrappers to the first subdividing layer", () => {
-  const { context, fillRect, fillText } = partsPainter();
+test("peeks past single-child wrappers to the first subdividing layer when previewSingleChild is false", () => {
+  const { context, fillRect, fillText } = partsPainter({
+    style: { previewSingleChild: false },
+  });
   const a = box({ x0: 0, x1: 50, text: "Pipelines", color: "#00ff00" });
   const b = box({ x0: 50, x1: 100, text: "Storage", color: "#00aa00" });
   const wrapper = box({
@@ -486,14 +500,17 @@ test("peeks past single-child wrappers to the first subdividing layer", () => {
   ]);
 });
 
-test("paints a single child when its parent is active", () => {
+test("paints a single child when its parent is active even when previewSingleChild is false", () => {
   const child = box({
     text: "DataCore",
     color: "#00ff00",
     parts: [{ weight: 1, color: "#0000ff" }],
   });
   const parent = box({ text: "Tech", color: "#ff0000", children: [child] });
-  const { context, fillRect, fillText } = partsPainter({ activeNode: parent });
+  const { context, fillRect, fillText } = partsPainter({
+    activeNode: parent,
+    style: { previewSingleChild: false },
+  });
 
   context.paintLayer([parent], { hovering: false, depth: -1 });
 
@@ -540,7 +557,7 @@ test("paints the parts of the children a transition reveals", () => {
   });
 });
 
-test("skips intermediate single-child fading veils during multi-level zoom transitions", () => {
+test("skips intermediate single-child fading veils during multi-level zoom transitions when previewSingleChild is false", () => {
   const a = box({
     x0: 0,
     x1: 50,
@@ -567,6 +584,7 @@ test("skips intermediate single-child fading veils during multi-level zoom trans
   });
   const { context, fillRect, fillText } = partsPainter({
     transitionReveals: new Set([parent, wrapper]),
+    style: { previewSingleChild: false },
   });
 
   context.paintLayer([parent], {

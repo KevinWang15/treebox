@@ -25,6 +25,10 @@ export const DEFAULT_STYLE = Object.freeze({
   hoverOpacity: 0.6,
   // A canvas filter such as "brightness(110%)", or "none".
   hoverFilter: "brightness(110%) saturate(120%)",
+  // Whether a parent veil paints a single child (which shares the parent's
+  // exact rectangle) underneath it. Set false to skip same-bounds single-child
+  // veils and peek straight through to the first subdividing layer instead.
+  previewSingleChild: true,
 });
 
 const TEXT_ALIGNS = ["center", "start"];
@@ -85,6 +89,11 @@ const VALIDATORS = {
   hoverOpacity(value) {
     if (!Number.isFinite(value) || value < 0 || value > 1) {
       fail("hoverOpacity must be a number from 0 to 1");
+    }
+  },
+  previewSingleChild(value) {
+    if (typeof value !== "boolean") {
+      fail("previewSingleChild must be a boolean");
     }
   },
 };

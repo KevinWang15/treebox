@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-23
+
+- Restore the `0.5.0` default of painting single-child layers beneath their
+  parent veil when unconfigured.
+- Add `style.previewSingleChild` (default `true`). Passing `false` skips
+  same-bounds single-child veils and peeks directly through to the first
+  subdividing layer (and omits intermediate single-child fading veils during
+  multi-level zoom transitions).
+
 ## 0.5.1 - 2026-12-23
 
 - Avoid stacking same-bounds single-child labels and veils behind their parent
